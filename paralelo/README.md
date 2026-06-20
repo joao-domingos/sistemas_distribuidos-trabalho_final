@@ -15,8 +15,9 @@ trabalho_final/
 │   └── regra.py                # proxima_geracao, contar_vizinhos_espalhadores
 ├── sequencial.py               # baseline (1 thread) — JA PRONTO
 ├── benchmark.py                # runner de testes — JA PRONTO
-├── paralelo.py                 # <-- VOCES ESCREVEM AQUI
 ├── paralelo/
+│   ├── __init__.py             # implementacao paralela com Threads
+│   ├── __main__.py             # demo: python -m paralelo
 │   ├── README.md               # este arquivo
 │   └── analise_paralelo.md     # <-- VOCES ESCREVEM (analise + refs)
 ├── distribuido/                # outro par trabalha aqui
@@ -45,8 +46,8 @@ def executar(linhas, colunas, geracoes, percentual_espalhadores,
     #          geracoes_rodadas, metadata
 ```
 
-### 3. `paralelo.py` — a implementacao de voces
-Aqui voces usam threads. So isso. Resto vem pronto.
+### 3. `paralelo/__init__.py` — a implementacao de voces
+Aqui a versao com threads foi implementada. O resto vem pronto.
 
 ## O cenario de voces
 
@@ -71,18 +72,14 @@ de QUALQUER linha (ate da outra thread).
 **MAS** escrevem so em `nova_grade[0-1][*]` ou `nova_grade[2-3][*]`.
 Ninguem mexe na area da outra. Zero conflito.
 
-## Estrategia passo a passo
+## Estrategia implementada
 
-1. **Olhem `sequencial.py`** — vejam a estrutura basica (loop, tempo, return).
-2. **Copiem a estrutura**, troquem o corpo do loop por:
-   - Criar `nova_grade` (copia)
-   - Dividir linhas em N faixas
-   - Criar N threads, cada uma processa sua faixa
-   - `thread.start()` em todas
-   - `thread.join()` em todas (espera)
-   - Trocar `grade = nova_grade`
-3. **Validem:** mesmo seed → mesmas contagens finais que `sequencial.py`.
-4. **Meçam:** `benchmark.py --tudo` → CSV em `resultados/`.
+1. `executar(...)` valida os parametros e cria a grade inicial com a mesma seed do sequencial.
+2. A cada geracao, `proxima_geracao_paralela(...)` divide as linhas em faixas balanceadas.
+3. Cada `threading.Thread` executa `_processar_faixa(...)` em um intervalo `[inicio, fim)`.
+4. Todas as threads leem somente `grade_atual` e escrevem em linhas exclusivas de `nova_grade`.
+5. O programa chama `join()` em todas as threads antes de trocar para a proxima geracao.
+6. As contagens e os tempos seguem o mesmo contrato de `interface.py`.
 
 ## KISS — o que NAO fazer
 
@@ -92,11 +89,12 @@ Ninguem mexe na area da outra. Zero conflito.
 - NAO mexam em `benchmark.py` (ele ja importa voces)
 - NAO usem NumPy, Numba, Cython, etc (proibido pelo enunciado)
 - NAO usem `multiprocessing` (enunciado pede threads)
-- NAO criem arquivos extras sem avisar (1 arquivo `paralelo.py` na raiz)
+- NAO usem bibliotecas de paralelizacao implicita (NumPy vetorizado, Numba, Cython, GPU etc.)
 
 ## O que PODE mexer
 
-- `paralelo.py` (criar/editar, raiz)
+- `paralelo/__init__.py` (implementacao)
+- `paralelo/__main__.py` (execucao direta)
 - `paralelo/analise_paralelo.md` (criar)
 - `resultados/` (CSV, plots gerados pelo benchmark)
 
@@ -107,95 +105,11 @@ Ninguem mexe na area da outra. Zero conflito.
 - evitar race conditions
 - paralelismo EXPLICITO no codigo (sem biblioteca magica)
 
-## Esqueleto (copiem e preencham)
-
-```python
-# paralelo.py
-import threading
-import time
-
-from base import criar_grade, contar_estados, proxima_geracao
-from interface import validar_parametros
-
-
-def _worker(grade, nova_grade, i_start, i_end, limiar_convencimento, colunas):
-    """Processa linhas [i_start, i_end) da grade. Escreve em nova_grade."""
-    # escreva aqui a logica (igual proxima_geracao, mas por faixa)
-    pass
-
-
-def executar(linhas, colunas, geracoes, percentual_espalhadores,
-             limiar_convencimento, semente, **kwargs):
-    validar_parametros(linhas, colunas, geracoes,
-                       percentual_espalhadores, limiar_convencimento)
-    num_threads = kwargs.get("num_threads", 4)
-
-    grade = criar_grade(linhas, colunas, percentual_espalhadores, semente)
-    tempos = []
-    contagens = []
-
-    for _ in range(geracoes):
-        # 1. copia da grade para escrita
-        nova_grade = [linha[:] for linha in grade]
-
-        # 2. divide linhas em N faixas
-        tamanhos_faixas = ...
-        # dica: lista de (inicio, fim) para cada thread
-
-        # 3. cria e inicia threads
-        threads = []
-        for i_start, i_end in tamanhos_faixas:
-            t = threading.Thread(
-                target=_worker,
-                args=(grade, nova_grade, i_start, i_end,
-                      limiar_convencimento, colunas),
-            )
-            threads.append(t)
-
-        inicio = time.perf_counter()
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        fim = time.perf_counter()
-
-        # 4. troca grade
-        grade = nova_grade
-        tempos.append(fim - inicio)
-        contagens.append(contar_estados(grade))
-
-        if contagens[-1]["espalhador"] == 0:
-            break
-
-    return {
-        "tempos_por_geracao": tempos,
-        "contagens": contagens,
-        "tempo_total": sum(tempos),
-        "geracoes_rodadas": len(tempos),
-        "metadata": {"versao": "paralelo", "num_threads": num_threads},
-    }
-
-
-if __name__ == "__main__":
-    import config
-    res = executar(
-        linhas=config.LINHAS, colunas=config.COLUNAS,
-        geracoes=config.GERACOES,
-        percentual_espalhadores=config.PERCENTUAL_ESPALHADORES,
-        limiar_convencimento=config.LIMIAR_CONVENCIMENTO,
-        semente=config.SEMENTE,
-        num_threads=config.NUM_THREADS,
-    )
-    print(f"Tempo total: {res['tempo_total']:.4f}s")
-    print(f"Geracoes: {res['geracoes_rodadas']}")
-    print(f"Final: {res['contagens'][-1]}")
-```
-
 ## Validacao (sanity check)
 
 ```bash
-python3 sequencial.py    # anota contagens finais
-python3 paralelo.py      # contagens devem ser identicas
+python sequencial.py     # anota contagens finais
+python -m paralelo       # contagens devem ser identicas
 ```
 
 Se diferentes → bug logico (race condition, escrita fora do range, etc).
@@ -203,8 +117,7 @@ Se diferentes → bug logico (race condition, escrita fora do range, etc).
 ## Benchmark
 
 ```bash
-python3 benchmark.py --tudo
-cat resultados/benchmark.csv
+python benchmark.py --versoes sequencial paralelo
 ```
 
 CSV tem colunas: `cenario, status, tempo_total, geracoes_rodadas, ...`
