@@ -1,0 +1,1 @@
+"""Modulo distribuido: coordenador + worker + protocolo + halo."""
