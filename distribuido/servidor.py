@@ -336,22 +336,37 @@ def executar(
 if __name__ == "__main__":
     import config
 
-    # permite override via CLI
+    # defaults
     num_workers = NUM_WORKERS
     host = HOST
     porta = PORTA
     load_balance = False
-    if "--workers" in sys.argv:
-        idx = sys.argv.index("--workers")
-        num_workers = int(sys.argv[idx + 1])
-    if "--host" in sys.argv:
-        idx = sys.argv.index("--host")
-        host = sys.argv[idx + 1]
-    if "--porta" in sys.argv:
-        idx = sys.argv.index("--porta")
-        porta = int(sys.argv[idx + 1])
-    if "--lb" in sys.argv:
+    lb_min = 2
+    lb_max = 8
+    lb_janela = 3
+    lb_limiar = 1.5
+
+    # parsing manual de flags (sem argparse para manter simples)
+    args = sys.argv[1:]
+    if "--workers" in args:
+        num_workers = int(args[args.index("--workers") + 1])
+    if "--host" in args:
+        host = args[args.index("--host") + 1]
+    if "--porta" in args:
+        porta = int(args[args.index("--porta") + 1])
+    if "--lb" in args:
         load_balance = True
+    if "--lb-min" in args:
+        lb_min = int(args[args.index("--lb-min") + 1])
+    if "--lb-max" in args:
+        lb_max = int(args[args.index("--lb-max") + 1])
+    if "--lb-janela" in args:
+        lb_janela = int(args[args.index("--lb-janela") + 1])
+    if "--lb-limiar" in args:
+        lb_limiar = float(args[args.index("--lb-limiar") + 1])
+
+    print(f"[master] config: workers={num_workers} lb={load_balance} "
+          f"lb_min={lb_min} lb_max={lb_max} lb_janela={lb_janela} lb_limiar={lb_limiar}")
 
     res = executar(
         linhas=config.LINHAS,
@@ -364,6 +379,10 @@ if __name__ == "__main__":
         host=host,
         porta=porta,
         load_balance=load_balance,
+        lb_min_workers=lb_min,
+        lb_max_workers=lb_max,
+        lb_janela=lb_janela,
+        lb_limiar=lb_limiar,
     )
     print(f"\n[master] tempo total: {res['tempo_total']:.4f}s")
     print(f"[master] geracoes: {res['geracoes_rodadas']}")
