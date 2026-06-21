@@ -29,7 +29,7 @@ VERSOES_DISPONIVEIS = {
 def _importar_se_existir(nome_modulo: str, nome_fn: str = "executar"):
     """Tenta importar modulo. Retorna fn ou None."""
     try:
-        mod = __import__(nome_modulo)
+        mod = __import__(nome_modulo, fromlist=["*"])
         return getattr(mod, nome_fn, None)
     except ImportError:
         return None
