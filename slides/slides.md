@@ -71,13 +71,16 @@ Trabalho Prático — Autômato Celular 2D
 6. Versão distribuída (sockets)
 7. Divisão de matriz / processamento
 8. Configuração experimental
-9. Resultados — speedup e eficiência
-10. Análise de gargalos e comunicação
-11. Dificuldades encontradas
-12. Melhorias e extensões
-13. Conclusão
-14. Referências bibliográficas
-15. Contribuição individual dos integrantes
+9. Divisão de matriz / processamento
+10. Configuração experimental
+11. Resultados — speedup e eficiência
+12. Análise de gargalos (paralela)
+13. Gargalos e comunicação (distribuída)
+14. Dificuldades encontradas
+15. Melhorias e extensões
+16. Conclusão
+17. Referências bibliográficas
+18. Contribuição individual dos integrantes
 
 # 1. Descrição do Problema
 
@@ -219,31 +222,62 @@ def _worker(grade, nova_grade, i_start, i_end, limiar, colunas):
 
 ## Decisões de design
 
-- TCP sockets, payloads `pickle` com prefixo de tamanho `!I`
+- TCP sockets, payloads `pickle` com prefixo de tamanho `!I` (4 bytes big-endian)
 - **Coordinator** (`distribuido/servidor.py`) implementa `interface.executar`
-- **Worker** (`distribuido/cliente.py`) roda em processo separado
-- Coordenador divide a grade em **slabs** (fatias horizontais)
+- **Worker** (`distribuido/cliente.py`) roda em processo separado via `subprocess.Popen`
+- Coordenador divide a grade em **slabs** (fatias horizontais) com `halo.py`
+- Módulos auxiliares: `halo.py` (split/merge), `protocolo.py` (framing), `load_balancer.py` (autoscaling), `config_dist.py` (defaults)
+
+# 7. Protocolo de Comunicação
+
+## Protocolo de comunicação
+
+```
++----------+--------------------------+
+| 4 bytes  |   payload (pickle)       |
+| tamanho  |   {tipo, slab, halo, ...}|
++----------+--------------------------+
+```
+
+- **`struct.pack("!I", len)`** -- cabeçalho big-endian de 4 bytes com o tamanho do payload
+- **`pickle.dumps(obj)`** -- serialização (suporta listas aninhadas de int)
+- Mensagens: `{"tipo": "geracao", slab, halo, limiar, ...}` e `{"tipo": "resultado", nova_slab, tempo_compute, ...}`
+- `{"tipo": "fim"}` encerra o worker
+
+# 8. Halo Exchange
 
 ## Halo exchange
 
-```
-[--- halo top ---]
-[--- worker 1 ---]
-[--- halo entre ---]
-[--- worker 2 ---]
-[--- halo bot ---]
+```{=latex}
+\begin{center}
+\begin{tikzpicture}[scale=0.85, every node/.style={font=\small}]
+  % halo top
+  \draw[fill=gray!30, dashed] (0,5) rectangle (6,6) node[midway, font=\small\itshape] {halo top (linha 0)};
+  \draw[fill=orange!20] (0,4) rectangle (3,5) node[midway] {Worker 1};
+  \draw[fill=orange!20] (3,4) rectangle (6,5) node[midway] {Worker 2};
+  % halo entre
+  \draw[fill=gray!30, dashed] (0,3) rectangle (6,4) node[midway, font=\small\itshape] {halo entre (workers 1 e 2)};
+  \draw[fill=orange!20] (0,2) rectangle (3,3) node[midway] {Worker 1};
+  \draw[fill=orange!20] (3,2) rectangle (6,3) node[midway] {Worker 2};
+  % halo bot
+  \draw[fill=gray!30, dashed] (0,1) rectangle (6,2) node[midway, font=\small\itshape] {halo bot};
+  \draw[fill=orange!20] (0,0) rectangle (3,1) node[midway] {Worker 1};
+  \draw[fill=orange!20] (3,0) rectangle (6,1) node[midway] {Worker 2};
+\end{tikzpicture}
+\end{center}
 ```
 
-- Cada worker recebe a linha acima e abaixo da sua slab
-- Halo é **contexto**, não é parte do resultado
-- Worker devolve só a sua slab atualizada
+- Cada worker recebe **1 linha acima + 1 linha abaixo** da sua slab (exceto nas bordas)
+- Halo é **contexto** para Moore -- não é parte do resultado devolvido
+- `extrair_halo(grade, i_start, i_end, linhas_total)` retorna `{"top": linha | None, "bot": linha | None}`
 
 ## Validação lógica
 
-- Mesma `semente` $\rightarrow$ mesmas `contagens` finais
+- Mesma `semente` $\rightarrow$ mesmas `contagens` finais (validado contra `sequencial.py`)
 - Bug típico: halo off-by-one nas bordas superior/inferior
+- Função `juntar_slabs()` reconstrói grade completa a partir dos retornos
 
-# 7. Divisão de Matriz / Processamento
+# 9. Divisão de Matriz / Processamento
 
 ## Paralelo
 
@@ -253,11 +287,12 @@ def _worker(grade, nova_grade, i_start, i_end, limiar, colunas):
 
 ## Distribuído
 
-- Mesmo esquema de row-strip
+- Mesmo esquema de row-strip via `dividir_grade(linhas, num_workers)`
 - Cada worker recebe `linhas / num_workers` linhas + 2 linhas de halo
-- Comunicação síncrona por geração (coordinator aguarda todos)
+- Comunicação **síncrona** por geração (coordenador aguarda todos antes de avançar)
+- Load balancer pode **mudar o número de workers em runtime** (re-Slab a cada evento)
 
-# 8. Configuração Experimental
+# 10. Configuração Experimental
 
 ## Ambiente
 
@@ -277,7 +312,7 @@ def _worker(grade, nova_grade, i_start, i_end, limiar, colunas):
 - Repetições por cenário: `3`
 - Semente fixa: `42`
 
-# 9. Resultados — Speedup e Eficiência
+# 11. Resultados — Speedup e Eficiência
 
 ## Speedup
 
@@ -312,7 +347,7 @@ def _worker(grade, nova_grade, i_start, i_end, limiar, colunas):
 - Eficiência $\times$ número de threads/workers
 - (Imagens geradas a partir de `resultados/benchmark.csv`)
 
-# 10. Análise de Gargalos e Comunicação
+# 12. Análise de Gargalos
 
 ## Gargalos — versão paralela
 
@@ -320,59 +355,96 @@ def _worker(grade, nova_grade, i_start, i_end, limiar, colunas):
 - Overhead de criação/sincronização de threads
 - Contenção de cache em acessos à grade compartilhada
 
+# 13. Gargalos e Comunicação (Distribuído)
+
 ## Gargalos — versão distribuída
 
 - **Serialização** (`pickle`) a cada geração
 - **Latência TCP** (loopback ou LAN)
 - **Sincronização** (coordinator aguarda todos os workers)
 - Tamanho do halo (1 linha por vizinhança) cresce em slabs pequenos
+- **Overhead do master**: aceita conexão, redistribui slabs, monitora tempos
 
-## Análise de comunicação (distribuído)
+## Análise de comunicação
 
-- Bytes transferidos por geração: `O(L × C × num_workers / num_workers) = O(L × C)`
+- Bytes transferidos por geração: `O(L × C)` (soma dos slabs)
 - Predominância: payload do slab $>$ overhead do header `!I`
-- Otimização possível: async halo / overlap compute-comm
+- Master mede **tempo_comm** vs **tempo_compute** separadamente por geração
 
-# 11. Dificuldades Encontradas
+## Load balancer dinâmico (`load_balancer.py`)
+
+- Observa tempos de compute por worker (janela deslizante)
+- **Spawn**: detecta worker $>$ `1.5x` a média do cluster $\rightarrow$ divide slab do lento
+- **Kill**: cluster ocioso (rápido $<$ `0.4x` média) $\rightarrow$ mata o mais rápido
+- Bounds: `min_workers` $\leq$ N $\leq$ `max_workers`
+- Redistribui slabs a cada decisão (sem interromper a simulação)
+
+## Métricas medidas
+
+| Métrica | O que mostra |
+|---|---|
+| `tempo_comm_total` | Tempo total em rede + serialização (master $\leftrightarrow$ workers) |
+| `tempo_compute_total` | Tempo total de processamento real nas slabs |
+| `num_workers_inicial` $\rightarrow$ `num_workers_final` | Efeito do load balancer |
+| `eventos_lb` | Lista de `spawn`/`kill` por geração |
+
+# 14. Dificuldades Encontradas
 
 ## Implementação
 
 - Garantir equivalência lógica (mesma `semente` $\rightarrow$ mesma `contagens`)
 - Sincronização de halo sem condições de corrida
-- Detecção de off-by-one em faixas de linhas
-- GIL e o impacto medido no speedup
+- Detecção de off-by-one em faixas de linhas (slabs inclusivo-inclusivo)
+- GIL e o impacto medido no speedup da versão paralela
+- **Load balancer**: definir limiares (`1.5x`, `0.4x`) sem causar thrashing
+- **Framing TCP**: `pickle` + `struct.pack("!I", len)` -- `recv()` pode retornar parcial, precisa de loop
 
 ## Experimentação
 
 - Variações de tempo muito pequenas em grades pequenas $\rightarrow$ ruído de medição
 - Necessidade de múltiplas repetições (`NUM_REPETICOES=3`) para média
 - Espaço de cenários explode com cross-product (tamanho × threads × reps)
+- Workers remotos em **Docker** introduziram variabilidade extra (cold start, network bridge)
 
-# 12. Melhorias e Extensões
+## Docker & deploy
+
+- 1 imagem (`Dockerfile`) com 2 papéis via `ROLE=master` / `ROLE=worker` no `entrypoint.py`
+- `docker-compose.yml` escala workers com `--scale worker=N` (DNS interno resolve `master`)
+- Containers adicionam overhead de network bridge, mas demonstram **infra como código**
+- Multi-host real: mesma imagem, só ajustar `MASTER_HOST` para IP da outra máquina
+
+# 15. Melhorias e Extensões
 
 ## Implementadas
 
-- [LISTAR: probabilidades diferentes de convencimento / influenciadores / bots / múltiplas fake news / resistência / grafos / balanceamento dinâmico / visualização / estatísticas / otimizações / redução de comunicação / análise probabilística]
+- **Load balancer dinâmico** -- `load_balancer.py` spawn/kill em runtime baseado em desbalanceamento
+- **Deploy com Docker Compose** -- `distribuido/docker/` com master + N workers escaláveis
+- **Métricas separadas** -- `tempo_comm` vs `tempo_compute` por geração (para análise de gargalos)
+- **CLI flags no master** -- `--workers N`, `--host`, `--porta`, `--lb` (load balance on/off)
+- **Módulos separados** -- `halo.py` (split/merge), `protocolo.py` (framing), `config_dist.py` (defaults)
 
 ## Justificativa técnica
 
-- [PARA CADA MELHORIA: por que, referências, impacto medido]
+- **Load balancer**: workers heterogêneos (containers em hosts diferentes) podem ficar desbalanceados; reagir automaticamente evita intervenção manual. Janela deslizante (N=3) evita reagir a ruído de uma única geração.
+- **Docker**: enunciado pede "múltiplos processos/máquinas" -- containers fornecem isolamento real (PID/net namespaces) sem precisar de 2 máquinas físicas, e o mesmo `docker-compose.yml` escala para verdadeiro multi-host.
+- **Métricas separadas**: separar comunicação e compute permite identificar se um gargalo é de rede ou CPU -- crucial para decidir se vale otimizar halo (rede) ou paralelizar mais (CPU).
+- **Módulos**: cada arquivo < 200 linhas, testável independentemente, segue o mesmo padrão de `base/` (funções puras no `halo.py`, lógica no `servidor.py`/`cliente.py`).
 
-# 13. Conclusão
+# 16. Conclusão
 
 - Modelo simples de autômato celular captura bem a dinâmica de propagação
 - Versão paralela em Python é limitada pelo GIL — **speedup ~ 1.0** (esperado)
 - Versão distribuída **escalaria** com mais hosts, mas em single-host o overhead domina
 - Trabalho ilustra trade-offs reais entre **paralelismo** e **custo de sincronização/comunicação**
 
-# 14. Referências Bibliográficas
+# 17. Referências Bibliográficas
 
 - [SOBEL: papers sobre autômatos celulares e propagação de informação]
 - [SOBEL: documentação de `threading` / `socket` / `multiprocessing` Python]
 - [SOBEL: papers sobre MPI / halo exchange / paralelização de stencil]
 - [SOBEL: livros-texto de sistemas distribuídos / paralelos]
 
-# 15. Contribuição Individual dos Integrantes
+# 18. Contribuição Individual dos Integrantes
 
 | Integrante | Contribuição |
 |---|---|
