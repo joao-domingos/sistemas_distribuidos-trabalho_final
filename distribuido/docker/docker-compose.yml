@@ -1,0 +1,38 @@
+# Cluster distrib: 1 master + N workers
+# Uso: docker compose up --scale worker=N
+
+services:
+  master:
+    build:
+      context: ../..
+      dockerfile: distribuido/docker/Dockerfile
+    container_name: fakenews-master
+    environment:
+      - ROLE=master
+      - NUM_WORKERS=${NUM_WORKERS:-3}
+      - HOST=0.0.0.0
+      - MASTER_PORT=50000
+    networks:
+      - fakenews-net
+    # mantem rodando mesmo apos simulacao acabar (pra ver logs)
+    stdin_open: true
+    tty: true
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: distribuido/docker/Dockerfile
+    environment:
+      - ROLE=worker
+      - MASTER_HOST=master
+      - MASTER_PORT=50000
+    depends_on:
+      - master
+    networks:
+      - fakenews-net
+    deploy:
+      replicas: ${NUM_WORKERS:-3}
+
+networks:
+  fakenews-net:
+    driver: bridge
