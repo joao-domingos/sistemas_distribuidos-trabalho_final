@@ -21,8 +21,8 @@ HOST = "127.0.0.1"
 PORTA = 50000
 
 # --- benchmark sweep ---
-TAMANHOS_grade = [(100, 100), (316, 316), (500, 500)]
-GERACOES_LISTA = [20, 50]
+TAMANHOS_grade = [(316, 316), (1000, 1000)]
+GERACOES_LISTA = [20]
 THREADS_LISTA = [1, 2, 4, 8]
 WORKERS_LISTA = [1, 2, 4]
 NUM_REPETICOES = 3

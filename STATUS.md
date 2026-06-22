@@ -43,22 +43,21 @@ Core + 2 melhorias (Docker, Load Balancer) ja implementados.
 ## O que esta PENDENTE
 
 ### Imediato (esta branch)
-- [ ] Adicionar flags LB no CLI (`--lb-min`, `--lb-max`, `--lb-janela`, `--lb-limiar`)
-- [ ] `resultados/plotar.py` — gera 3 graficos do CSV
-- [ ] `distribuido/analise_distribuido.md` — speedup, eficiencia, gargalos, refs
+- [x] Adicionar flags LB no CLI (`--lb-min`, `--lb-max`, `--lb-janela`, `--lb-limiar`)
+- [x] `resultados/plotar.py` — gera 3 graficos do CSV
+- [x] Merge com branch `codex/paralela` do amigo (sem conflitos)
+- [x] `benchmark.py` detecta as 3 versoes
+- [x] Validacao logica: 3 versoes dao mesma contagem final (94276/0/5580)
+- [x] Benchmark estendido (316x316 e 1000x1000) → `resultados/benchmark_grandes.csv`
+- [x] Graficos estendidos → `resultados/grandes/*.png`
+- [x] `distribuido/analise_distribuido.md` — template completo, preencher config experimental e refs
+
+### Pendente
+- [ ] Slides finais (voce esta editando `slides/slides.md`)
+- [ ] Preencher config experimental em `analise_distribuido.md` secao 1
+- [ ] Preencher referencias bibliograficas em `analise_distribuido.md` secao 11
 - [ ] Atualizar `distribuido/README.md` com instrucoes do LB
-
-### Quando o amigo terminar (branch dele)
-- [ ] Merge da branch do paralelo (resolver conflitos provaveis em config.py, README.md, benchmark.py)
-- [ ] Validar: `benchmark.py --tudo` roda as 3 versoes
-- [ ] Verificar: paralelo e distribuido dao mesma contagem final com mesma seed
-
-### Apos merge
-- [ ] Tabela comparativa unificada (sequencial vs paralelo vs distribuido)
-- [ ] Graficos comparativos (3 versoes lado a lado)
-- [ ] Slides finais
-- [ ] Documentacao de config experimental (hw/sw)
-- [ ] Referencias bibliograficas
+- [ ] `analise_paralelo.md` (amigo faz, ou adaptar `paralelo/README.md`)
 
 ## Decisoes tomadas
 
